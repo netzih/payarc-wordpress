@@ -40,6 +40,7 @@
     container.dataset.payarcMounted = '1';
     return PayarcHostedFields.mount({
       clientId: settings.clientId,
+      session: settings.session,
       scriptUrl: settings.scriptUrl,
       container: container,
       onFieldError: showError
@@ -71,6 +72,7 @@
         }
         PayarcHostedFields.wallets({
           clientId: settings.clientId,
+      session: settings.session,
           scriptUrl: settings.scriptUrl,
           targetDiv: wrapper.querySelector('.payarc-wallet-buttons'),
           wallets: settings.wallets,

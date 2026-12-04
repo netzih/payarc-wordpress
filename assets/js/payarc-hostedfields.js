@@ -19,6 +19,8 @@
   'use strict';
 
   var loading = null;
+  var turnstileLoading = null;
+  var sessions = {};
   var active = null;
   var pending = null;
   var walletAttempt = 0;
@@ -136,6 +138,139 @@
     return loading;
   }
 
+  function turnstileReady() {
+    return !!(window.turnstile && typeof window.turnstile.render === 'function');
+  }
+
+  /**
+   * Load Cloudflare Turnstile once (explicit rendering).
+   */
+  function loadTurnstile(url) {
+    if (turnstileReady()) {
+      return Promise.resolve();
+    }
+    if (turnstileLoading) {
+      return turnstileLoading;
+    }
+    turnstileLoading = new Promise(function (resolve, reject) {
+      var script = document.querySelector('script[data-payarc-turnstile]');
+      if (!script) {
+        script = document.createElement('script');
+        script.src = url || 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        script.async = true;
+        script.dataset.payarcTurnstile = '1';
+        document.head.appendChild(script);
+      }
+      var attempts = 0;
+      var poll = window.setInterval(function () {
+        if (turnstileReady()) {
+          window.clearInterval(poll);
+          resolve();
+        } else if (++attempts > 150) {
+          window.clearInterval(poll);
+          reject(new Error(t('loadFailed', 'The secure PayArc card form could not be loaded.')));
+        }
+      }, 100);
+      script.addEventListener('error', function () {
+        window.clearInterval(poll);
+        reject(new Error(t('loadFailed', 'The secure PayArc card form could not be loaded.')));
+      });
+    });
+    turnstileLoading.catch(function () { turnstileLoading = null; });
+    return turnstileLoading;
+  }
+
+  /**
+   * Run the Turnstile check in the card area and resolve with its answer,
+   * or with '' when the site uses no check.
+   */
+  function humanCheck(session, place) {
+    if (!session.turnstileSiteKey) {
+      return Promise.resolve('');
+    }
+    return loadTurnstile(session.turnstileScriptUrl).then(function () {
+      return new Promise(function (resolve) {
+        var box = document.createElement('div');
+        box.className = 'payarc-human-check';
+        (place || document.body).appendChild(box);
+        var widget = null;
+        function done() {
+          window.setTimeout(function () {
+            try { window.turnstile.remove(widget); } catch (ignored) { /* already gone */ }
+            if (box.parentNode) { box.parentNode.removeChild(box); }
+          }, 0);
+        }
+        widget = window.turnstile.render(box, {
+          sitekey: session.turnstileSiteKey,
+          action: 'payarc-card',
+          size: 'flexible',
+          callback: function (answer) {
+            done();
+            resolve(answer);
+          },
+          // On an error or an expired answer the widget stays: Turnstile
+          // retries (or asks the visitor to click) and calls callback once
+          // it passes. Returning true tells Turnstile the error is handled,
+          // so it shows its own message instead of throwing.
+          'error-callback': function () {
+            return true;
+          },
+          'expired-callback': function () {
+            try { window.turnstile.reset(widget); } catch (ignored) { /* gone */ }
+          }
+        });
+      });
+    });
+  }
+
+  /**
+   * Ask the site for the Client ID (with the Turnstile answer, if any).
+   */
+  function requestClientId(session, answer) {
+    var body = new window.URLSearchParams(session.params || {});
+    if (answer) {
+      body.append('cf-turnstile-response', answer);
+    }
+    return window.fetch(session.url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json' },
+      body: body
+    }).then(function (response) {
+      return response.json().catch(function () { return {}; }).then(function (data) {
+        if (response.ok && data && data.clientId) {
+          return String(data.clientId);
+        }
+        throw new Error((data && data.message) || t('gateFailed', 'The card form is not available right now. Please try again later or contact us.'));
+      });
+    }, function () {
+      throw new Error(t('noResponse', 'The card processor did not respond. Please wait a moment and try again.'));
+    });
+  }
+
+  /**
+   * The Client ID: options.clientId when the page carries it, else fetched
+   * once per page from options.session {url, params, turnstileSiteKey,
+   * turnstileScriptUrl}, so the Client ID is not in the page source.
+   */
+  function clientIdFor(options, place) {
+    if (options.clientId) {
+      return Promise.resolve(String(options.clientId));
+    }
+    var session = options.session || {};
+    if (!session.url) {
+      return Promise.reject(new Error(t('misconfigured', 'The payment form is not configured correctly, so no charge was made. Please contact us.')));
+    }
+    var key = session.url + '|' + JSON.stringify(session.params || {});
+    if (!sessions[key]) {
+      sessions[key] = humanCheck(session, place).then(function (answer) {
+        return requestClientId(session, answer);
+      });
+      sessions[key].catch(function () { delete sessions[key]; });
+    }
+    return sessions[key];
+  }
+
   /**
    * The <style id="payarc-styles"> PayArc sends into its iframes. Module CSS
    * (options.css) is appended to the defaults.
@@ -229,8 +364,9 @@
    * Mount the hosted card fields into a container.
    *
    * @param {Object} options
-   *   clientId, scriptUrl, container (element or id), onFieldError(text|''),
-   *   css (optional extra CSS for the iframes), placeholders (optional).
+   *   clientId or session (see clientIdFor), scriptUrl, container (element
+   *   or id), onFieldError(text|''), css (optional extra CSS for the
+   *   iframes), placeholders (optional).
    * @return {Promise<Object>} handles for tokenize()
    */
   function mount(options) {
@@ -238,13 +374,16 @@
     if (!container) {
       return Promise.reject(new Error('PayArc: card container not found.'));
     }
-    if (!options.clientId) {
+    if (!options.clientId && !(options.session && options.session.url)) {
       return Promise.reject(new Error(t('misconfigured', 'The payment form is not configured correctly, so no charge was made. Please contact us.')));
     }
     var base = 'payarc-f' + Math.random().toString(36).slice(2, 8);
     var placeholders = options.placeholders || {};
 
-    return load(options.scriptUrl).then(function () {
+    return clientIdFor(options, container).then(function (clientId) {
+      options.clientId = clientId;
+      return load(options.scriptUrl);
+    }).then(function () {
       ensureStyles(options.css);
       container.innerHTML = '';
       container.id = container.id || base;
@@ -388,7 +527,7 @@
    * and hands back a single-use token.
    *
    * @param {Object} options
-   *   clientId, targetDiv (element or id), wallets (['apple-pay',
+   *   clientId or session, targetDiv (element or id), wallets (['apple-pay',
    *   'google-pay']), getAmount() -> "12.34" or "0.00", onKey(token),
    *   onError(text), onCancel(), onOpen().
    * @return {Promise<HTMLElement|null>} the button row, or null if none.
@@ -398,10 +537,13 @@
     var wanted = (options.wallets || []).filter(function (wallet) {
       return wallet === 'google-pay' || (wallet === 'apple-pay' && window.ApplePaySession);
     });
-    if (!target || !wanted.length || !options.clientId) {
+    if (!target || !wanted.length || !(options.clientId || (options.session && options.session.url))) {
       return Promise.resolve(null);
     }
-    return load(options.scriptUrl).then(function () {
+    return clientIdFor(options, target).then(function (clientId) {
+      options.clientId = clientId;
+      return load(options.scriptUrl);
+    }).then(function () {
       if (typeof window.initWalletPayment !== 'function') {
         return null;
       }

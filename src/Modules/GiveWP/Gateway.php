@@ -83,7 +83,8 @@ final class Gateway extends PaymentGateway implements PaymentGatewayRefundable {
     $mode = self::mode();
     return [
       'label' => $this->getPaymentMethodLabel(),
-      'clientId' => $settings->clientId($mode),
+      'clientId' => Plugin::instance()->gate()->pageClientId($mode),
+      'session' => Plugin::instance()->gate()->session($mode),
       'scriptUrl' => $settings->hostedFieldsUrl($mode),
       'configured' => $settings->isConfigured($mode),
       'sandbox' => $mode === 'sandbox',

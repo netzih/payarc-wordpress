@@ -325,6 +325,23 @@ class GatewayClient {
   }
 
   /**
+   * One page of the account's event log, newest first. The log records
+   * Hosted Fields tokenizations PayArc refused (token.creation.failed),
+   * which never reach this site: a card-testing bot that has the Client ID
+   * talks to PayArc's tokenizer directly. EventMonitor reads it.
+   *
+   * @return array{rows: array[], total_pages: ?int}
+   */
+  public function listEvents(int $limit = 100, int $page = 1): array {
+    $limit = max(1, min(500, $limit));
+    $query = http_build_query(['limit' => $limit, 'page' => max(1, $page)]);
+    $response = $this->requestRaw('GET', '/events?' . $query);
+    $rows = is_array($response['data'] ?? NULL) ? array_values(array_filter($response['data'], 'is_array')) : [];
+    $pages = $response['meta']['pagination']['total_pages'] ?? NULL;
+    return ['rows' => $rows, 'total_pages' => is_numeric($pages) ? (int) $pages : NULL];
+  }
+
+  /**
    * Find a recent charge by the 'reference' we sent with it (metadata
    * REFERENCE_KEY). Used to reconcile a charge whose response never arrived
    * when resending with the same idempotency key is not wanted.

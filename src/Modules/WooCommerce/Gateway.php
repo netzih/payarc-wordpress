@@ -139,7 +139,8 @@ final class Gateway extends \WC_Payment_Gateway {
   public function frontendConfig(): array {
     $settings = $this->settings();
     return [
-      'clientId' => $settings->clientId(),
+      'clientId' => Plugin::instance()->gate()->pageClientId(),
+      'session' => Plugin::instance()->gate()->session(),
       'scriptUrl' => $settings->hostedFieldsUrl(),
       'configured' => $settings->isConfigured(),
       'sandbox' => $settings->isSandbox(),

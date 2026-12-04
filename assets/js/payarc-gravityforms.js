@@ -160,6 +160,7 @@
     }
     PayarcHostedFields.wallets({
       clientId: cfg.clientId,
+      session: cfg.session,
       scriptUrl: cfg.scriptUrl,
       targetDiv: wrapper.querySelector('.payarc-wallet-buttons'),
       wallets: wallets,
@@ -193,12 +194,13 @@
     }
     var h = { container: container, input: input, form: form, fields: null };
     handles[formId] = h;
-    if (cfg.configured !== '1' || !cfg.clientId) {
+    if (cfg.configured !== '1' || !(cfg.clientId || cfg.session)) {
       setError(h, (cfg.i18n && cfg.i18n.notConfigured) || 'The payment form is not configured.');
       return;
     }
     PayarcHostedFields.mount({
       clientId: cfg.clientId,
+      session: cfg.session,
       scriptUrl: cfg.scriptUrl,
       container: container,
       onFieldError: function (text) { setError(h, text); }

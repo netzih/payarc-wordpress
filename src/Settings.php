@@ -42,6 +42,11 @@ final class Settings {
       'velocity_pause_minutes' => \Payarc\VelocityGuard::DEFAULTS['pause_minutes'],
       'velocity_min_amount' => \Payarc\VelocityGuard::DEFAULTS['min_amount'],
       'velocity_alert_email' => '',
+      'gate_enabled' => TRUE,
+      'turnstile_site_key' => '',
+      'turnstile_secret_key' => '',
+      'gate_ip_limit' => \Payarc\ClientIdGate::DEFAULTS['ip_limit'],
+      'gate_site_limit' => \Payarc\ClientIdGate::DEFAULTS['site_limit'],
     ];
   }
 
@@ -224,6 +229,33 @@ final class Settings {
   }
 
   /**
+   * Keep the Client ID out of payment pages (see Gate).
+   */
+  public function gateEnabled(): bool {
+    return !empty($this->get('gate_enabled'));
+  }
+
+  /**
+   * Limits for Payarc\ClientIdGate.
+   */
+  public function gate(): array {
+    return [
+      'ip_limit' => (int) $this->get('gate_ip_limit'),
+      'site_limit' => (int) $this->get('gate_site_limit'),
+    ];
+  }
+
+  /**
+   * @return array{site: string, secret: string}|null
+   *   NULL unless both Turnstile keys are set.
+   */
+  public function turnstileKeys(): ?array {
+    $site = trim((string) $this->get('turnstile_site_key'));
+    $secret = trim((string) $this->get('turnstile_secret_key'));
+    return ($site !== '' && $secret !== '') ? ['site' => $site, 'secret' => $secret] : NULL;
+  }
+
+  /**
    * Sanitize callback for register_setting().
    */
   public function sanitize(mixed $input): array {
@@ -254,6 +286,18 @@ final class Settings {
     $clean['velocity_min_amount'] = number_format(max(0, (float) ($input['velocity_min_amount'] ?? $current['velocity_min_amount'])), 2, '.', '');
     $email = sanitize_email((string) ($input['velocity_alert_email'] ?? ''));
     $clean['velocity_alert_email'] = is_email($email) ? $email : '';
+    $clean['gate_enabled'] = !empty($input['gate_enabled']);
+    $clean['turnstile_site_key'] = sanitize_text_field((string) ($input['turnstile_site_key'] ?? ''));
+    // Like the bearer token, a blank secret field keeps the stored secret.
+    $secret = trim(sanitize_text_field((string) ($input['turnstile_secret_key'] ?? '')));
+    if ($secret !== '') {
+      $clean['turnstile_secret_key'] = $secret;
+    }
+    if (!empty($input['turnstile_clear_secret'])) {
+      $clean['turnstile_secret_key'] = '';
+    }
+    $clean['gate_ip_limit'] = max(0, (int) ($input['gate_ip_limit'] ?? $current['gate_ip_limit']));
+    $clean['gate_site_limit'] = max(0, (int) ($input['gate_site_limit'] ?? $current['gate_site_limit']));
     $clean['accounts'] = self::sanitizeAccounts($input['accounts'] ?? [], $this->extraAccounts());
 
     $this->values = $clean;

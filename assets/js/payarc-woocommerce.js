@@ -48,6 +48,7 @@
     }
     return PayarcHostedFields.mount({
       clientId: cfg.clientId,
+      session: cfg.session,
       scriptUrl: cfg.scriptUrl,
       container: container,
       onFieldError: showError
@@ -75,6 +76,7 @@
     }
     PayarcHostedFields.wallets({
       clientId: cfg.clientId,
+      session: cfg.session,
       scriptUrl: cfg.scriptUrl,
       targetDiv: wrapper.querySelector('.payarc-wallet-buttons'),
       wallets: cfg.wallets,

@@ -237,6 +237,38 @@ final class SettingsPage {
           <p class="description"><?php esc_html_e('Payments below this amount are refused (card testers use small amounts). 0 allows any amount. Saving a card for a free trial is not affected.', 'payarc-payments'); ?></p></td>
       </tr>
     </table>
+
+    <h2 id="payarc-gate"><?php esc_html_e('Card form protection', 'payarc-payments'); ?></h2>
+    <p><?php esc_html_e('PayArc checks every card entered in its Hosted Fields with the bank, so anyone who copies the Client ID from a payment page can test stolen cards against your account without touching this site, and the limits above never see it. Keeping the Client ID out of the page makes it harder to get.', 'payarc-payments'); ?></p>
+    <table class="form-table" role="presentation">
+      <tr>
+        <th scope="row"><?php esc_html_e('Client ID', 'payarc-payments'); ?></th>
+        <td><label><input type="checkbox" name="<?php echo $name('gate_enabled'); ?>" value="1" <?php checked(!empty($v['gate_enabled'])); ?>> <?php esc_html_e('Keep the Client ID out of the page', 'payarc-payments'); ?></label>
+          <p class="description"><?php esc_html_e('The card form asks this site for the Client ID when it loads, after the Turnstile check below if one is set up, within the limits below. Administrators get it directly.', 'payarc-payments'); ?></p></td>
+      </tr>
+      <tr>
+        <th scope="row"><label for="payarc-turnstile-site"><?php esc_html_e('Cloudflare Turnstile site key', 'payarc-payments'); ?></label></th>
+        <td><input id="payarc-turnstile-site" class="regular-text code" type="text" autocomplete="off" name="<?php echo $name('turnstile_site_key'); ?>" value="<?php echo esc_attr((string) $v['turnstile_site_key']); ?>">
+          <p class="description"><?php esc_html_e('Optional, free at dash.cloudflare.com (Turnstile); add this site\'s domain to the widget. With both keys, the card form only gets the Client ID after Turnstile confirms a person is using the page.', 'payarc-payments'); ?></p></td>
+      </tr>
+      <tr>
+        <th scope="row"><label for="payarc-turnstile-secret"><?php esc_html_e('Cloudflare Turnstile secret key', 'payarc-payments'); ?></label></th>
+        <td><input id="payarc-turnstile-secret" class="regular-text code" type="password" autocomplete="new-password" name="<?php echo $name('turnstile_secret_key'); ?>" value="" placeholder="<?php echo $v['turnstile_secret_key'] !== '' ? esc_attr__('(saved — leave blank to keep)', 'payarc-payments') : ''; ?>">
+          <?php if ($v['turnstile_secret_key'] !== ''): ?>
+            <label><input type="checkbox" name="<?php echo $name('turnstile_clear_secret'); ?>" value="1"> <?php esc_html_e('Clear saved secret', 'payarc-payments'); ?></label>
+          <?php endif; ?></td>
+      </tr>
+      <tr>
+        <th scope="row"><label for="payarc-gate-ip"><?php esc_html_e('Card forms per IP address', 'payarc-payments'); ?></label></th>
+        <td><input id="payarc-gate-ip" class="small-text" type="number" min="0" step="1" name="<?php echo $name('gate_ip_limit'); ?>" value="<?php echo esc_attr((string) $v['gate_ip_limit']); ?>"> <?php esc_html_e('per hour', 'payarc-payments'); ?>
+          <p class="description"><?php esc_html_e('0 turns this off.', 'payarc-payments'); ?></p></td>
+      </tr>
+      <tr>
+        <th scope="row"><label for="payarc-gate-site"><?php esc_html_e('Card forms site-wide', 'payarc-payments'); ?></label></th>
+        <td><input id="payarc-gate-site" class="small-text" type="number" min="0" step="1" name="<?php echo $name('gate_site_limit'); ?>" value="<?php echo esc_attr((string) $v['gate_site_limit']); ?>"> <?php esc_html_e('per hour', 'payarc-payments'); ?>
+          <p class="description"><?php esc_html_e('Raise it for a busy campaign. 0 turns this off.', 'payarc-payments'); ?></p></td>
+      </tr>
+    </table>
     <?php
   }
 

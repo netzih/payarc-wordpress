@@ -554,7 +554,8 @@ final class AddOn extends \GFPaymentAddOn {
         'deps' => ['payarc-hostedfields', 'gform_gravityforms'],
         'in_footer' => TRUE,
         'strings' => [
-          'clientId' => $settings->clientId(),
+          'clientId' => $plugin->gate()->pageClientId(),
+          'session' => $plugin->gate()->session(),
           'scriptUrl' => $settings->hostedFieldsUrl(),
           'configured' => $settings->isConfigured() ? '1' : '0',
           'wallets' => [

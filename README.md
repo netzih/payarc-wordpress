@@ -180,6 +180,20 @@ charge and `->failed($label)` after each decline.
 These limits complement a CAPTCHA or Turnstile on the form; they do not
 replace one.
 
+## Card testing through the tokenizer
+
+PayArc's Hosted Fields tokenizer checks every card with the issuer, so anyone
+with the public Client ID can test stolen cards against the account from
+their own browser, without contacting this site; the limits above never see
+it. Settings > PayArc > Card form protection (on by default) keeps the
+Client ID out of payment pages: the card form posts to admin-ajax
+(`payarc_client_id`) and gets it after an optional Cloudflare Turnstile
+check, from this site only, within per-IP (default 10 an hour) and site-wide
+(default 100 an hour) limits. Administrators get it in the page. This makes
+the Client ID harder to collect but cannot take it back from someone who has
+it: ask PayArc to rotate it. The CiviCRM extension (payarcjs) also watches
+the PayArc event log and emails an alert when refused cards spike.
+
 ## Gravity Forms
 
 - Add the **PayArc Card** field (Pricing Fields) and a **PayArc** feed.

@@ -11,7 +11,7 @@ use Payarc\DonorMessage;
  */
 final class Plugin {
 
-  public const VERSION = '0.1.3';
+  public const VERSION = '0.2.0';
 
   public const SLUG = 'payarc-payments';
 
@@ -24,6 +24,8 @@ final class Plugin {
   private Gateway $gateway;
 
   private Velocity $velocity;
+
+  private Gate $gate;
 
   public static function boot(string $file): void {
     if (self::$instance) {
@@ -45,12 +47,14 @@ final class Plugin {
     $this->settings = new Settings();
     $this->gateway = new Gateway($this->settings);
     $this->velocity = new Velocity($this->settings, $this->gateway);
+    $this->gate = new Gate($this->settings, $this->gateway, $this->velocity);
   }
 
   private function hooks(): void {
     DonorMessage::setTranslator(static fn(string $text): string => __($text, 'payarc-payments'));
 
     add_action('init', [$this, 'loadTextdomain']);
+    $this->gate->hooks();
     // Payer wording for the shared Hosted Fields helper, whichever module
     // enqueued it (Gravity Forms enqueues while the form renders).
     foreach (['wp_print_scripts', 'wp_print_footer_scripts', 'admin_print_footer_scripts'] as $hook) {
@@ -208,6 +212,8 @@ final class Plugin {
       'walletTotal' => __('Total', 'payarc-payments'),
       'applePayHint' => __('Tap the Apple Pay button to pay.', 'payarc-payments'),
       'googlePayHint' => __('Tap the Google Pay button to pay.', 'payarc-payments'),
+      'humanCheckFailed' => __('We could not confirm this is a person and not an automated program. Please reload the page and try again.', 'payarc-payments'),
+      'gateFailed' => __('The card form is not available right now. Please try again later or contact us.', 'payarc-payments'),
     ]]);
   }
 
@@ -241,6 +247,14 @@ final class Plugin {
    */
   public function velocity(): Velocity {
     return $this->velocity;
+  }
+
+  /**
+   * Keeps the Client ID out of payment pages: modules print
+   * gate()->pageClientId() and gate()->session() instead of the Client ID.
+   */
+  public function gate(): Gate {
+    return $this->gate;
   }
 
   public function file(): string {
